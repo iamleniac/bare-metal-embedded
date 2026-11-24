@@ -1,0 +1,12 @@
+[package]
+name = "rust_blink"
+version = "0.1.0"
+edition = "2021"
+autobins = false
+
+[lib]
+path = "src/rust/lib.rs"
+crate-type = ["staticlib"]
+
+[profile.release]
+panic = "abort"

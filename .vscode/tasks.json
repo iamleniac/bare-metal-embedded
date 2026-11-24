@@ -1,0 +1,63 @@
+{
+    "tasks": [
+        {
+            "label": "blink: CMake Configure",
+            "type": "process",
+            "command": "cmake",
+            "args": [
+                "-S",
+                "${workspaceFolder}\\rp2040\\blink",
+                "-B",
+                "${workspaceFolder}\\rp2040\\blink\\build",
+                "-G",
+                "Ninja"
+            ],
+            "problemMatcher": []
+        },
+        {
+            "label": "blink: CMake Build",
+            "type": "process",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "${workspaceFolder}\\rp2040\\blink\\build"
+            ],
+            "dependsOn": "blink: CMake Configure",
+            "dependsOrder": "sequence",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "blink: CMake Build C",
+            "type": "process",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "${workspaceFolder}\\rp2040\\blink\\build",
+                "--target",
+                "main"
+            ],
+            "dependsOn": "blink: CMake Configure",
+            "dependsOrder": "sequence",
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "blink: CMake Build Rust",
+            "type": "process",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "${workspaceFolder}\\rp2040\\blink\\build",
+                "--target",
+                "main_rust"
+            ],
+            "dependsOn": "blink: CMake Configure",
+            "dependsOrder": "sequence",
+            "problemMatcher": []
+        }
+    ],
+    "version": "2.0.0"
+}
