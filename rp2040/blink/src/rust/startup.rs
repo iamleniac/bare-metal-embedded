@@ -1,6 +1,12 @@
 use core::ptr::{addr_of, addr_of_mut};
 
-type Handler = extern "C" fn() -> !;
+type Handler = extern "C" fn();
+
+const fn peripheral_interrupt_handlers() -> [Option<Handler>; 32] {
+    let mut handlers = [Some(default_handler as Handler); 32];
+    handlers[0] = Some(crate::timer_irq_0_handler);
+    handlers
+}
 
 unsafe extern "C" {
     static _estack: u32;
@@ -41,10 +47,10 @@ static RUST_VECTOR_TABLE: VectorTable = VectorTable {
     reserved_12_to_13: [0; 2],
     pendsv: default_handler,
     systick: default_handler,
-    peripheral_interrupts: [None; 32],
+    peripheral_interrupts: peripheral_interrupt_handlers(),
 };
 
-extern "C" fn reset_handler() -> ! {
+extern "C" fn reset_handler() {
     unsafe {
         let mut source = addr_of!(_sidata);
         let mut destination = addr_of_mut!(_sdata);
@@ -67,6 +73,6 @@ extern "C" fn reset_handler() -> ! {
     crate::main()
 }
 
-extern "C" fn default_handler() -> ! {
+extern "C" fn default_handler() {
     loop {}
 }

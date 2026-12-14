@@ -13,18 +13,26 @@ const GPIO21_PAD: usize = 0x4001_C058;
 const SIO_OUTPUT_ENABLE_SET: usize = 0xD000_0024;
 const SIO_OUTPUT_SET: usize = 0xD000_0014;
 const SIO_OUTPUT_CLEAR: usize = 0xD000_0018;
+const SIO_OUTPUT_XOR: usize = 0xD000_001C;
 const TIMER_RAW_LOW: usize = 0x4005_4028;
+const TIMER_ALARM0: usize = 0x4005_4010;
+const TIMER_INTERRUPT_STATUS: usize = 0x4005_4034;
+const TIMER_INTERRUPT_ENABLE: usize = 0x4005_4038;
+const NVIC_INTERRUPT_SET_ENABLE: usize = 0xE000_E100;
+const NVIC_INTERRUPT_CLEAR_PENDING: usize = 0xE000_E280;
 
 const RESET_PADS_BANK0: u32 = 1 << 8;
 const RESET_IO_BANK0: u32 = 1 << 5;
 const RESET_TIMER: u32 = 1 << 21;
 const GPIO17_MASK: u32 = 1 << 17;
 const GPIO21_MASK: u32 = 1 << 21;
+const TIMER_ALARM0_IRQ_MASK: u32 = 1;
+const NVIC_TIMER_IRQ_0_MASK: u32 = 1;
 
 const GPIO_FUNCTION_SIO: u32 = 5;
 const GPIO_PAD_ENABLED: u32 = 0x10;
 
-const DELAY_MICROSECONDS: u32 = 500_000;
+const BLINK_INTERVAL_US: u32 = 500_000;
 
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
@@ -39,9 +47,15 @@ unsafe fn write_reg(address: usize, value: u32) {
     unsafe { core::ptr::write_volatile(address as *mut u32, value) };
 }
 
-fn wait_microseconds(duration: u32) {
-    let start = unsafe { read_reg(TIMER_RAW_LOW) };
-    while unsafe { read_reg(TIMER_RAW_LOW) }.wrapping_sub(start) < duration {}
+extern "C" fn timer_irq_0_handler() {
+    unsafe {
+        if read_reg(TIMER_INTERRUPT_STATUS) & TIMER_ALARM0_IRQ_MASK != 0 {
+            write_reg(TIMER_INTERRUPT_STATUS, TIMER_ALARM0_IRQ_MASK);
+            write_reg(SIO_OUTPUT_XOR, GPIO17_MASK | GPIO21_MASK);
+            let next_alarm = read_reg(TIMER_RAW_LOW).wrapping_add(BLINK_INTERVAL_US);
+            write_reg(TIMER_ALARM0, next_alarm);
+        }
+    }
 }
 
 #[no_mangle]
@@ -60,15 +74,19 @@ pub extern "C" fn main() -> ! {
         write_reg(GPIO21_CONTROL, GPIO_FUNCTION_SIO);
 
         write_reg(SIO_OUTPUT_CLEAR, GPIO17_MASK | GPIO21_MASK);
+        write_reg(SIO_OUTPUT_SET, GPIO17_MASK);
         write_reg(SIO_OUTPUT_ENABLE_SET, GPIO17_MASK | GPIO21_MASK);
+
+        write_reg(TIMER_INTERRUPT_STATUS, TIMER_ALARM0_IRQ_MASK);
+        let first_alarm = read_reg(TIMER_RAW_LOW).wrapping_add(BLINK_INTERVAL_US);
+        write_reg(TIMER_ALARM0, first_alarm);
+        let timer_interrupts = read_reg(TIMER_INTERRUPT_ENABLE) | TIMER_ALARM0_IRQ_MASK;
+        write_reg(TIMER_INTERRUPT_ENABLE, timer_interrupts);
+        write_reg(NVIC_INTERRUPT_CLEAR_PENDING, NVIC_TIMER_IRQ_0_MASK);
+        write_reg(NVIC_INTERRUPT_SET_ENABLE, NVIC_TIMER_IRQ_0_MASK);
     }
 
     loop {
-        unsafe { write_reg(SIO_OUTPUT_SET, GPIO21_MASK) };
-        wait_microseconds(DELAY_MICROSECONDS);
-        unsafe { write_reg(SIO_OUTPUT_CLEAR, GPIO21_MASK) };
-        unsafe { write_reg(SIO_OUTPUT_SET, GPIO17_MASK) };
-        wait_microseconds(DELAY_MICROSECONDS);
-        unsafe { write_reg(SIO_OUTPUT_CLEAR, GPIO17_MASK) };
+        unsafe { core::arch::asm!("wfi", options(nomem, nostack)) };
     }
 }
